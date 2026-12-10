@@ -1,4 +1,4 @@
-﻿"""Plot annual NOAA GlobalTemp land-ocean anomalies with Basemap."""
+"""Plot annual NOAA GlobalTemp land-ocean anomalies with Basemap."""
 
 import argparse
 from calendar import monthrange
@@ -26,6 +26,13 @@ def annual_average(source, dates, year):
     weights = [monthrange(year, month)[1] for month in months]
     mean = np.ma.average(months_data, axis=0, weights=weights)
     return np.ma.masked_where(np.ma.getmaskarray(months_data).any(axis=0), mean)
+
+
+def period_average(source, dates, year, window):
+    fields = np.ma.stack([
+        annual_average(source, dates, yr) for yr in range(year - window + 1, year + 1)
+    ])
+    return np.ma.masked_where(np.ma.getmaskarray(fields).any(axis=0), fields.mean(axis=0))
 
 
 def area_weights(lat, shape):
@@ -64,6 +71,7 @@ def main():
     parser.add_argument("--years", nargs=2, type=int, default=(1980, 2024),
                         metavar=("EARLIER", "LATER"))
     parser.add_argument("--input", type=Path, default=SOURCE)
+    parser.add_argument("--window", type=int, choices=(1, 10), default=1)
     args = parser.parse_args()
     earlier, later = args.years
     if earlier >= later:
@@ -71,8 +79,8 @@ def main():
     with Dataset(args.input) as source:
         time = source["time"]
         dates = num2date(time[:], time.units, time.calendar)
-        early = annual_average(source, dates, earlier)
-        late = annual_average(source, dates, later)
+        early = period_average(source, dates, earlier, args.window)
+        late = period_average(source, dates, later, args.window)
         lat = np.asarray(source["lat"][:])
         lon = (np.asarray(source["lon"][:]) + 180) % 360 - 180
     order = np.argsort(lon)
@@ -80,17 +88,22 @@ def main():
     early, late = early[:, order], late[:, order]
     OUTPUT.mkdir(parents=True, exist_ok=True)
     weights = area_weights(lat, late.shape)
+    suffix = "_10yr" if args.window == 10 else ""
+    early_label = f"{earlier - 9}–{earlier}" if suffix else str(earlier)
+    late_label = f"{later - 9}–{later}" if suffix else str(later)
     mean_anomaly = np.ma.average(late, weights=weights)
-    plot(lat, lon, late, f"Global surface temperature anomaly in {later}",
+    plot(lat, lon, late, f"Global surface temperature anomaly | {late_label}",
          "NOAA GlobalTemp v6.1 | Land and ocean | Relative to 1991–2020\n"
          f"Area-weighted global mean anomaly: {mean_anomaly:+.2f} °C ({mean_anomaly * 1.8:+.2f} °F)",
-         "Temperature anomaly (°C)", OUTPUT / f"global_contour_{later}.png")
+         "Temperature anomaly (°C)", OUTPUT / f"global_contour_{later}{suffix}.png")
     change = late - early
     mean_change = np.ma.average(change, weights=weights)
     plot(lat, lon, change, f"Global surface temperature change | {earlier} to {later}",
-         f"NOAA GlobalTemp v6.1 | Land and ocean | {later} minus {earlier}\n"
+         f"NOAA GlobalTemp v6.1 | Land and ocean | {late_label} minus {early_label}\n"
          f"Area-weighted global mean change: {mean_change:+.2f} °C ({mean_change * 1.8:+.2f} °F)",
-         "Temperature change (°C)", OUTPUT / f"global_contour_change_{earlier}_{later}.png")
+         "Temperature change (°C)", OUTPUT / f"global_contour_change_{earlier}_{later}{suffix}.png")
+    print(f"{early_label}: {np.ma.average(early, weights=weights):+.6f} °C; "
+          f"{late_label}: {mean_anomaly:+.6f} °C; change: {mean_change:+.6f} °C")
     print(f"Valid grid cells: {earlier} {early.count():,}/{early.size:,}; "
           f"{later} {late.count():,}/{late.size:,}; "
           f"comparison {change.count():,}/{late.size:,}")

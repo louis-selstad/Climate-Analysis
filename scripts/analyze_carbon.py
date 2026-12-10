@@ -1,4 +1,4 @@
-﻿"""Compare annual NOAA global temperature anomalies with carbon indicators."""
+"""Compare annual or trailing 10-year NOAA global temperature anomalies with carbon indicators."""
 
 import argparse
 import csv
@@ -50,6 +50,7 @@ def main():
     parser.add_argument("--years", nargs=2, type=int, default=(1980, 2024),
                         metavar=("FIRST", "LAST"))
     parser.add_argument("--temperature", type=Path, default=SOURCE)
+    parser.add_argument("--window", type=int, choices=(1, 10), default=1)
     args = parser.parse_args()
     first, last = args.years
     if last - first < 3:
@@ -59,46 +60,52 @@ def main():
     with (CARBON / "co2_annmean_gl.csv").open(newline="", encoding="utf-8-sig") as stream:
         co2 = {int(row["year"]): float(row["mean"]) for row in
                csv.DictReader(line for line in stream if not line.startswith("#"))}
-    if missing := set(years) - (rates.keys() & co2.keys()):
-        parser.error(f"carbon data unavailable for years {sorted(missing)}")
-
+    windows = [range(year - args.window + 1, year + 1) for year in years]
     with Dataset(args.temperature) as source:
         time = source["time"]
         dates = num2date(time[:], time.units, time.calendar)
         lat = np.asarray(source["lat"][:])
-        shape = (lat.size, source["lon"].size)
-        weights = area_weights(lat, shape)
-        anomalies = np.array([
-            np.ma.average(annual_average(source, dates, year), weights=weights)
-            for year in years.tolist()
-        ])
-    predictors = [[series[year] for year in years] for series in (rates, cumulative, co2)]
-    if not np.isfinite([anomalies, *predictors]).all():
-        raise ValueError("The selected years must have finite values for every series.")
+        weights = area_weights(lat, (lat.size, source["lon"].size))
+        annual = {
+            year: np.ma.average(annual_average(source, dates, year), weights=weights)
+            for year in range(first - args.window + 1, last + 1)
+        }
+    anomalies = np.array([np.mean([annual[year] for year in window]) for window in windows])
+    predictors = [
+        np.array([np.mean([series.get(year, np.nan) for year in window]) for window in windows])
+        for series in (rates, cumulative, co2)
+    ]
+    available = [np.isfinite(values) & np.isfinite(anomalies) for values in predictors]
+    if any(mask.sum() < 4 for mask in available):
+        parser.error("each carbon series requires at least four complete paired windows")
 
     for folder in ("tables", "figures"):
         (OUTPUT / folder).mkdir(parents=True, exist_ok=True)
-    suffix = f"{first}_{last}"
+    suffix = f"{first}_{last}" + ("_10yr" if args.window == 10 else "")
     with (OUTPUT / "tables" / f"carbon_temperature_{suffix}.csv").open(
         "w", newline="", encoding="utf-8"
     ) as stream:
         writer = csv.writer(stream)
         writer.writerow(["year", "temperature_anomaly_c", *(key for key, _ in COLUMNS)])
-        writer.writerows(zip(years, anomalies, *predictors))
+        writer.writerows([value if np.isfinite(value) else "" for value in row]
+                         for row in zip(years, anomalies, *predictors))
 
     fig, axes = plt.subplots(len(COLUMNS), 2, figsize=(11, 10), layout="constrained")
-    fig.suptitle(f"Global CO₂ and temperature | {first}–{last}", fontsize=18, weight="bold")
+    period = "Trailing 10-year means" if args.window == 10 else "Annual values"
+    fig.suptitle(f"Global CO₂ and temperature | {period} | {first}–{last}", fontsize=16, weight="bold")
     residual_temperature = detrend(years, anomalies)
     results = []
-    for (key, label), values, (left, right) in zip(COLUMNS, predictors, axes):
-        residual_carbon = detrend(years, values)
-        results.append([key, len(years), np.corrcoef(values, anomalies)[0, 1],
+    for (key, label), values, mask, (left, right) in zip(COLUMNS, predictors, available, axes):
+        paired_years, values, temperature = years[mask], values[mask], anomalies[mask]
+        residual_carbon = detrend(paired_years, values)
+        residual_temperature = detrend(paired_years, temperature)
+        results.append([key, len(paired_years), np.corrcoef(values, temperature)[0, 1],
                         np.corrcoef(residual_carbon, residual_temperature)[0, 1]])
         for ax, x, y, name, coefficient in (
-            (left, values, anomalies, "Raw", results[-1][2]),
+            (left, values, temperature, "Raw", results[-1][2]),
             (right, residual_carbon, residual_temperature, "Detrended", results[-1][3]),
         ):
-            ax.scatter(x, y, c=years, cmap="viridis", s=24)
+            ax.scatter(x, y, c=paired_years, cmap="viridis", s=24)
             ax.set(title=f"{name} | Pearson r = {coefficient:+.3f}",
                    xlabel=label if ax is left else f"{label} residual",
                    ylabel="Temperature anomaly (°C)" if ax is left else "Temperature residual (°C)")

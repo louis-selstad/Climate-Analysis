@@ -1,4 +1,4 @@
-﻿# Climate Analysis
+# Climate Analysis
 
 Read the [global temperature and carbon dioxide report](reports/global_temperature_and_carbon.md) for the figures, results, and methodology.
 
@@ -46,3 +46,16 @@ coefficients go in `outputs/tables/`, and scatter plots go in
 fitting a separate straight line against year to each variable.
 These descriptive correlations can retain nonlinear trends and serial
 dependence and do not establish attribution.
+
+## Trailing 10-year analysis
+
+Add `--window 10` to either script. For example, `--years 1980 2024`
+compares 1971–1980 and 2015–2024 on the maps and calculates rolling carbon
+correlations for all complete windows ending within the selected years.
+Rolling outputs use the `_10yr` suffix. Missing atmospheric concentration
+windows appear as blank CSV cells and are omitted from that correlation.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/plot_global_contours.py --years 1980 2024 --window 10
+.\.venv\Scripts\python.exe -B scripts/analyze_carbon.py --years 1980 2024 --window 10
+```

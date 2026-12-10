@@ -1,4 +1,4 @@
-﻿# Global surface temperature and carbon dioxide
+# Global surface temperature and carbon dioxide
 
 The area-weighted global surface temperature was **0.97 °C (1.74 °F) warmer in 2024 than in 1980** in the NOAA GlobalTemp dataset. Over those 45 years, cumulative emissions and atmospheric CO₂ remained positively associated with temperature after linear detrending.
 
@@ -15,13 +15,9 @@ The annual anomalies are relative to NOAA's 1991–2020 baseline. Positive value
 
 ![2024 global surface temperature anomalies](../outputs/figures/global_contour_2024.png)
 
-![2025 global surface temperature anomalies](../outputs/figures/global_contour_2025.png)
-
 The change maps subtract the earlier annual anomaly from the later one in each grid cell. The 2025 global mean was **0.83 °C above 1980** and **1.28 °C above 1850**. These are comparisons between individual years. The 1850 field is reconstructed from sparser observations than the modern fields.
 
 ![Global surface temperature change from 1980 to 2024](../outputs/figures/global_contour_change_1980_2024.png)
-
-![Global surface temperature change from 1980 to 2025](../outputs/figures/global_contour_change_1980_2025.png)
 
 ![Global surface temperature change from 1850 to 2025](../outputs/figures/global_contour_change_1850_2025.png)
 
@@ -39,11 +35,31 @@ Each point represents a calendar year. The left panels use the original values. 
 
 The raw correlations reflect the shared long-term rise. After linear detrending, the annual emissions correlation became weakly negative, while cumulative emissions and atmospheric concentration remained positively correlated with temperature. A separate two-sided regression test controlling for calendar year, with autocorrelation-robust standard errors and a three-year lag, gave p-values of **0.00038** for cumulative emissions and **0.00013** for atmospheric concentration. Shared nonlinear trends and other climate influences can still contribute to these associations. The analysis cannot establish causal attribution.
 
+## Trailing 10-year averages
+
+A point labeled 1980 averages the ten annual values from 1971 through 1980, with each year given equal weight. The 2024 endpoint averages 2015–2024. The global mean anomaly rose from **−0.53 °C to +0.38 °C**, a change of **+0.90 °C (+1.62 °F)** using unrounded values.
+
+![Global surface temperature change between 1971–1980 and 2015–2024](../outputs/figures/global_contour_change_1980_2024_10yr.png)
+
+The carbon analysis also averages each indicator over trailing 10-year windows and pairs those averages with the temperature averages. The atmospheric CO₂ series starts in 1979, so its first complete window ends in 1988.
+
+| CO₂ measure | Complete windows | Raw Pearson r | Detrended Pearson r |
+| --- | ---: | ---: | ---: |
+| Annual emissions averaged over 10 years | 45 | +0.982 | +0.168 |
+| Cumulative emissions averaged over 10 years | 45 | +0.996 | +0.803 |
+| Atmospheric concentration averaged over 10 years | 37 | +0.995 | +0.826 |
+
+![Correlations using trailing 10-year averages](../outputs/figures/carbon_temperature_1980_2024_10yr.png)
+
+Smoothing reduces year-to-year variation. Adjacent windows share nine years, so the rolling coefficients are descriptive and the window counts cannot be treated as independent sample sizes. The atmospheric comparison also starts later than the emissions comparisons.
+
+[Trailing averages](../outputs/tables/carbon_temperature_1980_2024_10yr.csv) · [Rolling correlation results](../outputs/tables/carbon_correlations_1980_2024_10yr.csv)
+
 ## Methods and data
 
 OpenAI ChatGPT Codex assisted in writing and verifying the Python code used for the maps and correlation analysis. [Contour script](../scripts/plot_global_contours.py) · [Correlation script](../scripts/analyze_carbon.py)
 
-- **Temperature.** NOAA GlobalTemp v6.1 combines land air and ocean surface temperatures on a 5° grid. The analysis weights months by days and cells by surface area. All 2,592 cells had values for the four mapped years. The contours interpolate between grid centers. [NOAA gridded archive](https://www.ncei.noaa.gov/data/noaa-global-surface-temperature/v6.1/access/gridded/)
+- **Temperature.** NOAA GlobalTemp v6.1 combines land air and ocean surface temperatures on a 5° grid. The analysis weights months by days and cells by surface area. All 2,592 cells had values for the mapped years and the two mapped 10-year windows. The contours interpolate between grid centers. [NOAA gridded archive](https://www.ncei.noaa.gov/data/noaa-global-surface-temperature/v6.1/access/gridded/)
 - **Emissions.** Global Carbon Project, *Supplemental data of Global Carbon Budget 2025*, Historical Budget sheet. Annual totals combine fossil and industry emissions excluding cement carbonation and land-use change emissions. The calculation converts GtC to GtCO₂ and accumulates emissions starting in 1850. [Source workbook](https://meta.icos-cp.eu/objects/qSjPBsV1drZnYdH-yCJMmkGn) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **Atmospheric concentration.** NOAA Global Monitoring Laboratory's annual global marine-surface mean CO₂ in parts per million. [NOAA GML dataset](https://gml.noaa.gov/ccgg/trends/gl_data.html)
 
